@@ -108,13 +108,13 @@ func (c *CHIP8) op8xy3() {
 func (c *CHIP8) op8xy4() {
 	vx := (c.opcode & 0x0F00) >> 8
 	vy := (c.opcode & 0x00F0) >> 4
-	sum := c.registers[vx] + c.registers[vy]
+	sum := uint16(c.registers[vx]) + uint16(c.registers[vy])
+	var carry uint8
 	if sum > 255 {
-		c.registers[0xF] = 1 // If sum was bigger than 255, VF is set to 1 to indicate carry
-	} else {
-		c.registers[0xF] = 0 // Otherwise VF is set to 0 to indicate no carry
+		carry = 1
 	}
-	c.registers[vx] = sum & 0xFF // Store only the low 8-bits of sum back into Vx
+	c.registers[vx] = uint8(sum)
+	c.registers[0xF] = carry
 }
 
 // op8xy5 sets Vx to result of Vx - Vy.
@@ -123,21 +123,21 @@ func (c *CHIP8) op8xy4() {
 func (c *CHIP8) op8xy5() {
 	vx := (c.opcode & 0x0F00) >> 8
 	vy := (c.opcode & 0x00F0) >> 4
+	var noBorrow uint8
 	if c.registers[vx] > c.registers[vy] {
-		c.registers[0xF] = 1 // Indicate there was no borrowing in VF
-	} else {
-		c.registers[0xF] = 0 // We had to borrow
+		noBorrow = 1
 	}
 	c.registers[vx] -= c.registers[vy]
+	c.registers[0xF] = noBorrow
 }
 
 // op8xy6 does a right shift on register Vx.
 // Lest significant bit of Vx is stored to register VF pre-operation.
 func (c *CHIP8) op8xy6() {
 	vx := (c.opcode & 0x0F00) >> 8
-	// Store LSB of Vx into VF
-	c.registers[0xF] = c.registers[vx] & 0x1
+	lsb := c.registers[vx] & 0x1
 	c.registers[vx] >>= 1
+	c.registers[0xF] = lsb
 }
 
 // op8xy7 does Vy - Vx and stores result back into Vx.
@@ -148,12 +148,12 @@ func (c *CHIP8) op8xy6() {
 func (c *CHIP8) op8xy7() {
 	vx := (c.opcode & 0x0F00) >> 8
 	vy := (c.opcode & 0x00F0) >> 4
+	var noBorrow uint8
 	if c.registers[vy] > c.registers[vx] {
-		c.registers[0xF] = 1 // Set VF to 1 to indicate no borrow
-	} else {
-		c.registers[0xF] = 0 // Set VF to 0 to indicate we had to borrow
+		noBorrow = 1
 	}
 	c.registers[vx] = c.registers[vy] - c.registers[vx]
+	c.registers[0xF] = noBorrow
 }
 
 // op8xyE does a left shift on register Vx.
@@ -161,9 +161,9 @@ func (c *CHIP8) op8xy7() {
 // This instruction is similar to CHIP8.op8xy6.
 func (c *CHIP8) op8xyE() {
 	vx := (c.opcode & 0x0F00) >> 8
-	// Save MSB of Vx into register VF
-	c.registers[0xF] = (c.registers[vx] & 0x80) >> 7
+	msb := (c.registers[vx] & 0x80) >> 7
 	c.registers[vx] <<= 1
+	c.registers[0xF] = msb
 }
 
 // op9xy0 skips next instruction if Vx != Vy
@@ -239,7 +239,7 @@ func (c *CHIP8) opDxyn() {
 // opEx9E skips next instruction if key with the value of Vx is pressed
 func (c *CHIP8) opEx9E() {
 	vx := (c.opcode & 0x0F00) >> 8
-	key := c.registers[vx]
+	key := c.registers[vx] & 0x0F
 	if c.keypad[key] != 0 {
 		c.pc += 2
 	}
@@ -249,7 +249,7 @@ func (c *CHIP8) opEx9E() {
 // This instruction is opposite to CHIP8.opEx9E.
 func (c *CHIP8) opExA1() {
 	vx := (c.opcode & 0x0F00) >> 8
-	key := c.registers[vx]
+	key := c.registers[vx] & 0x0F
 	if c.keypad[key] == 0 {
 		c.pc += 2
 	}
@@ -304,9 +304,9 @@ func (c *CHIP8) opFx1E() {
 // opFx29 sets CHIP8.indexReg to offset for one the builtin character sprites (fontest).
 func (c *CHIP8) opFx29() {
 	vx := (c.opcode & 0x0F00) >> 8
-	digit := c.registers[vx]
+	digit := c.registers[vx] & 0x0F
 
-	c.indexReg = uint16(fontsetStartAddress + (5 * digit))
+	c.indexReg = fontsetStartAddress + (5 * uint16(digit))
 }
 
 // opFx33 stores BCD representation of Vx in memory at location CHIP8.indexReg, CHIP8.indexReg + 1 and CHIP8.indexReg + 2.

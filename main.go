@@ -9,8 +9,8 @@ import (
 
 const (
 	romStartAddress     uint16 = 0x200
-	fontsetSize         uint8  = 0x80
-	fontsetStartAddress uint8  = 0x50
+	fontsetSize         uint8  = 0x50
+	fontsetStartAddress uint16 = 0x50
 	videoWidth          uint8  = 64
 	videoHeight         uint8  = 32
 )
