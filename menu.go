@@ -44,6 +44,8 @@ type menu struct {
 
 	current string
 	err     error
+
+	touchControls bool
 }
 
 type menuAction int
@@ -172,9 +174,15 @@ func (m *menu) ensureVisible() {
 // visibleRows is how many list rows fit in the window, kept to at least one so
 // the arithmetic in moveCursor stays sane in a very short window.
 func (m *menu) visibleRows() int {
-	// Four lines of chrome: the title, the filter line, the gap below it and
-	// the help line along the bottom.
-	return max(int((float64(m.height)-2*menuPadding)/lineHeight)-4, 1)
+	listTop := menuPadding + lineHeight*2.5
+	bottom := float64(m.height) - menuPadding - lineHeight
+	if m.touchControls && touchMenuVisible(m.width, m.height) {
+		bottom = float64(m.height - touchMenuBarHeight)
+		if m.err != nil {
+			bottom -= lineHeight
+		}
+	}
+	return max(int((bottom-listTop)/lineHeight), 1)
 }
 
 func (m *menu) draw(screen *ebiten.Image) {
@@ -230,6 +238,12 @@ func (m *menu) draw(screen *ebiten.Image) {
 	}
 	if m.err != nil {
 		help, fg = m.err.Error(), menuError
+	}
+	if m.touchControls && touchMenuVisible(m.width, m.height) {
+		if m.err != nil {
+			m.line(screen, help, menuPadding, float64(m.height-touchMenuBarHeight)-lineHeight, fg)
+		}
+		return
 	}
 	m.line(screen, help, menuPadding, float64(m.height)-menuPadding-lineHeight, fg)
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"image"
 	"math"
 	"path"
 	"strings"
@@ -48,6 +49,10 @@ type platform struct {
 	frame  *ebiten.Image
 
 	beep *audio.Player
+
+	touchControls  bool
+	touchIDs       []ebiten.TouchID
+	blockedTouches map[ebiten.TouchID]bool
 }
 
 func newPlatform() (*platform, error) {
@@ -99,11 +104,13 @@ func (p *platform) start(name string) error {
 }
 
 func (p *platform) resume() {
+	p.blockAllTouches()
 	p.mode = modeRun
 	ebiten.SetWindowTitle("gochip-8 - " + strings.TrimSuffix(path.Base(p.current), romExt))
 }
 
 func (p *platform) toMenu() {
+	p.blockAllTouches()
 	p.mode = modeMenu
 	p.beep.Pause()
 
@@ -114,7 +121,13 @@ func (p *platform) toMenu() {
 }
 
 func (p *platform) Update() error {
+	p.updateTouches()
+
 	if p.mode == modeMenu {
+		if p.updateMenuTouches() {
+			return nil
+		}
+
 		switch rom, action := p.menu.update(); action {
 		case menuStart:
 			// A ROM that will not load is reported in the menu rather than
@@ -130,11 +143,13 @@ func (p *platform) Update() error {
 		p.toMenu()
 		return nil
 	}
-
 	p.chip8.tickTimers()
 
 	for key, chipKey := range keyMap {
 		p.chip8.setKey(chipKey, ebiten.IsKeyPressed(key))
+	}
+	if p.updateGameTouches() {
+		return nil
 	}
 
 	for range cyclesPerFrame {
@@ -157,6 +172,9 @@ func (p *platform) Update() error {
 func (p *platform) Draw(screen *ebiten.Image) {
 	if p.mode == modeMenu {
 		p.menu.draw(screen)
+		if p.touchControls {
+			p.drawMenuTouchControls(screen)
+		}
 		return
 	}
 
@@ -179,15 +197,26 @@ func (p *platform) Draw(screen *ebiten.Image) {
 	// fractional scale makes some CHIP-8 pixels wider than others, which is
 	// very visible on sprite edges.
 	w, h := screen.Bounds().Dx(), screen.Bounds().Dy()
-	scale := math.Max(math.Floor(math.Min(float64(w)/float64(videoWidth), float64(h)/float64(videoHeight))), 1)
+	area := image.Rect(0, 0, w, h)
+	if p.touchControls {
+		layout := gameTouchLayout(w, h)
+		if layout.visible {
+			area = layout.gameArea
+		}
+	}
+	scale := math.Max(math.Floor(math.Min(float64(area.Dx())/float64(videoWidth), float64(area.Dy())/float64(videoHeight))), 1)
 
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Scale(scale, scale)
 	op.GeoM.Translate(
-		math.Floor((float64(w)-float64(videoWidth)*scale)/2),
-		math.Floor((float64(h)-float64(videoHeight)*scale)/2),
+		float64(area.Min.X)+math.Floor((float64(area.Dx())-float64(videoWidth)*scale)/2),
+		float64(area.Min.Y)+math.Floor((float64(area.Dy())-float64(videoHeight)*scale)/2),
 	)
 	screen.DrawImage(p.frame, op)
+
+	if p.touchControls {
+		p.drawGameTouchControls(screen)
+	}
 }
 
 func (p *platform) Layout(outsideWidth, outsideHeight int) (int, int) {
